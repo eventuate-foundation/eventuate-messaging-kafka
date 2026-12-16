@@ -14,7 +14,10 @@ else
   TARGET_TAG=${BRANCH}-${CIRCLE_BUILD_NUM?}
 fi
 
-docker login -u "${DOCKER_USER_ID?}" -p "${DOCKER_PASSWORD?}"
+# shellcheck disable=SC1091
+. ./set-multi-arch-image-env-vars.sh
+
+echo "${DOCKER_PASSWORD?}" | docker login -u "${DOCKER_USER_ID?}" --password-stdin
 
 retag() {
   BASE=$1

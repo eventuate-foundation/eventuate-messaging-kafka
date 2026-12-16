@@ -50,25 +50,33 @@ jobs:
     steps:
       - checkout
       - run:
-          command: |
-            . set-multi-arch-image-env-vars.sh
-            ./deploy-multi-arch.sh
+          command: ./deploy-multi-arch.sh
 workflows:
   version: 2
   build-test-and-deploy:
     jobs:
+      - eventuate-gradle-build-and-test/build-and-test:
+          name: build-and-test-intel
+          machine_image: ubuntu-2204:2024.01.1
+          project_name: eventuate-messaging-kafka
+          gradle_cache_command: ./gradlew testClasses aggregateJavaDocs
+          script: ./build-and-test-all.sh
       - native-image/build:
           name: build-native-image-kafka-intel
           script: ./build-docker-image-native.sh $KAFKA_MULTI_ARCH_IMAGE kafka/Dockerfile kafka
           resource_class: medium
           context:
             - publish
+          requires:
+            - build-and-test-intel
       - native-image/build:
           name: build-native-image-kafka-arm
           script: ./build-docker-image-native.sh $KAFKA_MULTI_ARCH_IMAGE kafka/Dockerfile kafka
           resource_class: arm.medium
           context:
             - publish
+          requires:
+            - build-and-test-intel
       - native-image/merge:
           name: build-multi-arch-images
           script: ./merge-docker-image-multi-arch.sh $KAFKA_MULTI_ARCH_IMAGE
@@ -78,23 +86,19 @@ workflows:
             - build-native-image-kafka-intel
             - build-native-image-kafka-arm
       - eventuate-gradle-build-and-test/build-and-test:
-          name: build-and-test-intel
+          name: test-kafka-multi-arch-intel
           machine_image: ubuntu-2204:2024.01.1
           project_name: eventuate-messaging-kafka
           gradle_cache_command: ./gradlew testClasses aggregateJavaDocs
-          script: |
-            . ./set-multi-arch-image-env-vars.sh
-            ./build-and-test-all.sh
+          script: ./build-and-test-all.sh --multi-arch
           requires:
             - build-multi-arch-images
       - eventuate-gradle-build-and-test/build-and-test:
-          name: build-and-test-arm
+          name: test-kafka-multi-arch-arm
           machine_image: ubuntu-2204:2024.01.1
           project_name: eventuate-messaging-kafka
           gradle_cache_command: ./gradlew testClasses aggregateJavaDocs
-          script: |
-            . ./set-multi-arch-image-env-vars.sh
-            ./build-and-test-all.sh
+          script: ./build-and-test-all.sh --multi-arch
           resource_class: arm.medium
           requires:
             - build-multi-arch-images
@@ -102,18 +106,16 @@ workflows:
           context:
             - publish
           requires:
-            - build-and-test-intel
-            - build-and-test-arm
+            - test-kafka-multi-arch-intel
+            - test-kafka-multi-arch-arm
       - eventuate-gradle-build-and-test/build-and-test:
           name: deploy-artifacts
           machine_image: ubuntu-2204:2024.01.1
           project_name: eventuate-messaging-kafka
           gradle_cache_command: ./gradlew testClasses aggregateJavaDocs
-          script: |
-            . ./set-multi-arch-image-env-vars.sh
-            ./deploy-artifacts.sh
+          script: ./deploy-artifacts.sh
           context:
             - publish
           requires:
-            - build-and-test-intel
-            - build-and-test-arm
+            - test-kafka-multi-arch-intel
+            - test-kafka-multi-arch-arm
